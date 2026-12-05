@@ -110,7 +110,8 @@ This template ships two interchangeable structures, each with its own version of
 This repository is a template. `pnpm run init` (`scripts/init.mjs`) turns it into a team's project and removes what
 the team did not choose. When you add optional code, wrap it in init marker comments like the existing ones (syntax
 and feature names: the top of `scripts/init.mjs`), and check the result in a copy: the `template-variants` CI job
-generates every kind of project and runs `pnpm verify` and the smoke tests in each.
+generates every kind of project and runs `pnpm verify` and the smoke tests in each (`pipeline-templates` does the
+same for GitLab and Bitbucket and validates their files against the providers' schemas).
 
 <!-- </init:template> -->
 
@@ -128,8 +129,11 @@ another provider (Azure DevOps, Jenkins, CircleCI…). The existing pipeline fil
 | Audit           | Scheduled, with the nightly run    | `pnpm audit --audit-level high`                                            |
 
 - **Runtime:** the `mcr.microsoft.com/playwright:v<version>-noble` image, where `<version>` is `@playwright/test`
-  in `package.json` (read it at run time so the two never drift), with `--ipc=host`. Node.js from `.nvmrc` and
-  pnpm from `packageManager` (the image has neither Node 24 nor Corepack). Browsers come with the image.
+  in `package.json`. Read it at run time where the provider allows it (GitHub Actions); otherwise write it in the
+  pipeline file and let Renovate update it in the same pull request as the package. Browsers come with the image.
+  pnpm: the version in `packageManager` (`npm install --global pnpm@<version>`; the image has no Corepack).
+  Node.js: from `.nvmrc` where the provider can install it (GitHub Actions), the image's own otherwise. Jobs without
+  a browser use the `node:<.nvmrc major>-slim` image.
 - **Pull requests** run only `@smoke`: add `--grep @smoke`. `main` runs everything.
 - **Reports:** with `CI` set, each machine writes `blob-report/` and `test-results/junit.xml`. Merge the blob
   reports of all machines into one HTML report (`playwright-report/`) and one JUnit file.

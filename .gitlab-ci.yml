@@ -1,0 +1,137 @@
+# GitLab CI/CD for the Playwright suite.
+#
+# Merge requests: static analysis, then the @smoke tests. Default branch: every test.
+# Nightly: every test in every browser project + dependency audit. Create the schedule in
+#   Build > Pipeline schedules (e.g. "0 3 * * 1-5").
+# Manual runs (Build > Pipelines > Run pipeline) can set PROJECT, GREP and TEST_ENV.
+# Secrets: Settings > CI/CD > Variables, masked: APP_USERNAME, APP_PASSWORD.
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "web"
+
+stages:
+  - static-analysis
+  - test
+  - report
+
+default:
+  # Node.js with the same major as .nvmrc, for the jobs that need no browser.
+  image: node:24-slim
+  interruptible: true
+
+variables:
+  # Playwright project to run (see playwright.config.ts). Empty runs every project.
+  PROJECT: chromium
+  # Only run tests matching this, e.g. "@smoke" or "@api". Empty runs everything.
+  GREP: ''
+
+# Installs pnpm (the version in package.json "packageManager") and the dependencies, with the store in the project
+# so GitLab can cache it.
+.install:
+  script:
+    - npm install --global --silent "$(node -p "require('./package.json').packageManager")"
+    - pnpm config set store-dir .pnpm-store
+    - pnpm install --frozen-lockfile
+
+.pnpm-cache:
+  cache:
+    key:
+      files: [pnpm-lock.yaml]
+    paths: [.pnpm-store/]
+
+static-analysis:
+  stage: static-analysis
+  extends: .pnpm-cache
+  timeout: 10 minutes
+  rules:
+    - if: $CI_PIPELINE_SOURCE != "schedule"
+  script:
+    - !reference [.install, script]
+    - pnpm format:check
+    - pnpm lint
+    - pnpm typecheck
+
+e2e:
+  stage: test
+  extends: .pnpm-cache
+  # The official Playwright image: browsers included. Keep its version equal to @playwright/test in package.json
+  # (Renovate updates both in one pull request).
+  image: mcr.microsoft.com/playwright:v1.65.2-noble
+  timeout: 30 minutes
+  # Tests are split across these machines with --shard.
+  parallel: 2
+  rules:
+    # Nightly: every project.
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      variables:
+        PROJECT: ''
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      variables:
+        GREP: '@smoke'
+    - when: on_success
+  script:
+    - !reference [.install, script]
+    - set -- --shard "$CI_NODE_INDEX/$CI_NODE_TOTAL"
+    - if [ -n "$PROJECT" ]; then set -- "$@" --project "$PROJECT"; fi
+    - if [ -n "$GREP" ]; then set -- "$@" --grep "$GREP"; fi
+    - pnpm exec playwright test "$@"
+  artifacts:
+    when: always
+    expire_in: 1 day
+    paths: [blob-report/]
+    reports:
+      # Shown in the merge request widget and the pipeline's Tests tab.
+      junit: test-results/junit.xml
+
+# Merges the blob reports of every machine into one HTML report, with the traces of retried tests.
+report:
+  stage: report
+  extends: .pnpm-cache
+  timeout: 10 minutes
+  needs:
+    - job: e2e
+      artifacts: true
+  rules:
+    - when: always
+  script:
+    - if [ ! -d blob-report ]; then echo "The tests did not run, so there is no report."; exit 0; fi
+    - !reference [.install, script]
+    - pnpm exec playwright merge-reports --reporter html blob-report
+  artifacts:
+    when: always
+    expire_in: 14 days
+    expose_as: Playwright report
+    paths: [playwright-report/]
+
+audit:
+  stage: test
+  needs: []
+  timeout: 10 minutes
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+  script:
+    - !reference [.install, script]
+    - pnpm audit --audit-level high
+
+# <init:visual>
+# Creates or updates the visual baselines inside the Playwright image: run a pipeline on your branch with the
+# variable UPDATE_SCREENSHOTS=true, download this job's artifact, review the images and commit them.
+update-screenshots:
+  stage: test
+  extends: .pnpm-cache
+  image: mcr.microsoft.com/playwright:v1.65.2-noble
+  needs: []
+  timeout: 15 minutes
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "web" && $UPDATE_SCREENSHOTS == "true"
+  script:
+    - !reference [.install, script]
+    - pnpm exec playwright test --project chromium --grep @visual --update-snapshots
+  artifacts:
+    expire_in: 7 days
+    paths: [tests/**/__screenshots__/]
+# </init:visual>

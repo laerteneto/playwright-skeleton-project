@@ -6,7 +6,7 @@
  *   pnpm run init --yes --language js     non-interactive (CI); every question has a flag
  *
  * What it does:
- *   - asks a few questions (owner, language, test structure, URLs, examples, modules, security scans, AI skills)
+ *   - asks a few questions (owner, language, test structure, CI provider, URLs, examples, modules, security scans, AI skills)
  *   - removes what you did not choose (files, dependencies, CI steps, docs sections)
  *   - converts the project to JavaScript if asked (keeps type checking through jsconfig.json + checkJs)
  *   - removes itself and the template-only files, then reinstalls dependencies
@@ -16,7 +16,7 @@
  * The marker lines are always removed, so the result is clean code.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
@@ -51,6 +51,7 @@ const { values: flags } = parseArgs({
     company: { type: 'string' },
     language: { type: 'string' },
     structure: { type: 'string' },
+    ci: { type: 'string' },
     'staging-url': { type: 'string' },
     examples: { type: 'boolean' },
     a11y: { type: 'boolean' },
@@ -72,12 +73,14 @@ if (flags.help) {
       --language <ts|js>    TypeScript (default) or JavaScript
       --structure <pom|functional>
                             Test structure: page objects as fixtures (default) or functional helpers
+      --ci <github|gitlab|bitbucket>
+                            CI provider: GitHub Actions (default), GitLab CI/CD or Bitbucket Pipelines
       --staging-url <url>   Base URL of your staging environment
       --[no-]examples       Keep the example tests (default: yes)
       --[no-]a11y           Accessibility testing with axe-core (default: yes)
       --[no-]visual         Visual comparisons with toHaveScreenshot() (default: no)
       --[no-]mobile         A mobile emulation project (default: no)
-      --[no-]code-security  CodeQL and dependency review workflows (default: yes). Private repositories need
+      --[no-]code-security  GitHub only: CodeQL and dependency review workflows (default: yes). Private repositories need
                             GitHub Advanced Security (Code Security) for them
       --[no-]ai-skills      The official Playwright agent skills, for Claude Code, Cursor, Copilot and Codex
                             (default: yes)
@@ -125,6 +128,7 @@ if (!readJson('package.json').scripts?.init) {
   process.exit(1)
 }
 
+const CI_PROVIDERS = { github: 'GitHub Actions', gitlab: 'GitLab CI/CD', bitbucket: 'Bitbucket Pipelines' }
 const STRUCTURES = { pom: 'Page objects as fixtures', functional: 'Functional helpers' }
 const MODULES = {
   a11y: { label: 'Accessibility', hint: 'axe-core scans of key pages', default: true },
@@ -174,6 +178,17 @@ const answers = {
     })
   ),
 
+  ci: await ask(flags.ci, 'github', () =>
+    prompts.select({
+      message: 'Which CI provider does your company use?',
+      options: [
+        { value: 'github', label: CI_PROVIDERS.github, hint: 'with Dependabot, CodeQL and dependency review' },
+        { value: 'gitlab', label: CI_PROVIDERS.gitlab, hint: 'with Renovate for dependency updates' },
+        { value: 'bitbucket', label: CI_PROVIDERS.bitbucket, hint: 'with Renovate for dependency updates' }
+      ]
+    })
+  ),
+
   stagingUrl: await ask(flags['staging-url'], '', () =>
     prompts.text({
       message: 'Base URL of your staging environment (leave empty to fill in later)',
@@ -203,13 +218,17 @@ const chosenModules =
       )
 for (const module of Object.keys(MODULES)) answers[module] = chosenModules.includes(module)
 
-answers.codeSecurity = await ask(flags['code-security'], true, () =>
-  prompts.confirm({
-    message:
-      'Include the CodeQL and dependency review workflows? On private repositories they need ' +
-      'GitHub Advanced Security (Code Security); public repositories always have it.'
-  })
-)
+// CodeQL and dependency review are GitHub features.
+answers.codeSecurity =
+  answers.ci === 'github'
+    ? await ask(flags['code-security'], true, () =>
+        prompts.confirm({
+          message:
+            'Include the CodeQL and dependency review workflows? On private repositories they need ' +
+            'GitHub Advanced Security (Code Security); public repositories always have it.'
+        })
+      )
+    : false
 
 answers.aiSkills = await ask(flags['ai-skills'], true, () =>
   prompts.confirm({
@@ -221,6 +240,10 @@ answers.company = (answers.company ?? '').trim()
 
 if (!(answers.structure in STRUCTURES)) {
   prompts.cancel(`Unknown --structure "${answers.structure}". Use one of: ${Object.keys(STRUCTURES).join(', ')}.`)
+  process.exit(1)
+}
+if (!(answers.ci in CI_PROVIDERS)) {
+  prompts.cancel(`Unknown --ci "${answers.ci}". Use one of: ${Object.keys(CI_PROVIDERS).join(', ')}.`)
   process.exit(1)
 }
 if (!['ts', 'js'].includes(answers.language)) {
@@ -242,6 +265,10 @@ const features = {
   ts: answers.language === 'ts',
   pom: answers.structure === 'pom',
   functional: answers.structure === 'functional',
+  github: answers.ci === 'github',
+  gitlab: answers.ci === 'gitlab',
+  bitbucket: answers.ci === 'bitbucket',
+  'not-github': answers.ci !== 'github',
   examples: answers.examples,
   a11y: answers.a11y,
   visual: answers.visual,
@@ -257,10 +284,11 @@ prompts.note(
     `Owner:           ${answers.company || '(none: LICENSE and author removed)'}`,
     `Language:        ${answers.language === 'ts' ? 'TypeScript' : 'JavaScript'}`,
     `Test structure:  ${STRUCTURES[answers.structure]}`,
+    `CI provider:     ${CI_PROVIDERS[answers.ci]} (dependency updates: ${answers.ci === 'github' ? 'Dependabot' : 'Renovate'})`,
     `Staging URL:     ${answers.stagingUrl || '(fill in later in config/environments)'}`,
     `Examples:        ${keptOrRemoved(answers.examples)}`,
     `Modules:         ${chosenModules.map((module) => MODULES[module].label).join(', ') || '(none)'}`,
-    `Security scans:  ${answers.codeSecurity ? 'CodeQL + dependency review kept' : 'removed'}`,
+    `Security scans:  ${answers.codeSecurity ? 'CodeQL + dependency review kept' : answers.ci === 'github' ? 'removed' : '(GitHub only)'}`,
     `AI skills:       ${keptOrRemoved(answers.aiSkills)}`
   ].join('\n'),
   'Summary'
@@ -280,6 +308,13 @@ if (!flags.yes) {
 
 const remove = (...relativePaths) => {
   for (const relativePath of relativePaths) rmSync(path.join(ROOT, relativePath), { recursive: true, force: true })
+}
+
+/** Moves a file, creating the target folder. Files that do not exist are skipped. */
+const moveFile = (from, to) => {
+  if (!existsSync(path.join(ROOT, from))) return
+  mkdirSync(path.dirname(path.join(ROOT, to)), { recursive: true })
+  renameSync(path.join(ROOT, from), path.join(ROOT, to))
 }
 
 /** Rewrites a file in place. Files that do not exist (removed by an earlier step) are skipped. */
@@ -397,6 +432,40 @@ if (!features['code-security']) {
 }
 if (!features['ai-skills']) remove('.claude', '.agents')
 
+// CI provider: keep only the chosen pipeline and its dependency-update bot (Dependabot on GitHub, Renovate elsewhere).
+if (answers.ci === 'github') {
+  remove('renovate.json')
+} else {
+  if (answers.ci === 'gitlab') {
+    // GitLab reads code owners and merge request templates from .gitlab/.
+    moveFile('.github/CODEOWNERS', '.gitlab/CODEOWNERS')
+    editFile('.gitlab/CODEOWNERS', (codeowners) =>
+      codeowners
+        .replace(/^# https:\/\/docs\.github\.com.*$/m, '# https://docs.gitlab.com/user/project/codeowners/')
+        .replace('every pull request', 'every merge request')
+        .replace('# .github/             @your-org/platform-team', '# .gitlab-ci.yml       @your-org/platform-team')
+    )
+    moveFile('.github/pull_request_template.md', '.gitlab/merge_request_templates/Default.md')
+    editFile('.gitlab/merge_request_templates/Default.md', (template) =>
+      template.replaceAll('pull request', 'merge request')
+    )
+  }
+  remove('.github')
+}
+if (answers.ci !== 'gitlab') remove('.gitlab-ci.yml')
+if (answers.ci !== 'bitbucket') remove('bitbucket-pipelines.yml')
+// Recommend the editor extension of the chosen provider.
+editFile('.vscode/extensions.json', (json) =>
+  json.replace(
+    '"github.vscode-github-actions"',
+    {
+      github: '"github.vscode-github-actions"',
+      gitlab: '"gitlab.gitlab-workflow"',
+      bitbucket: '"atlassian.atlascode"'
+    }[answers.ci]
+  )
+)
+
 // 2. Values from the answers.
 if (answers.stagingUrl) {
   editFile('config/environments.ts', (code) => code.replace('https://staging.example.com', answers.stagingUrl))
@@ -407,7 +476,7 @@ const repositorySlug = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(
   git('remote', 'get-url', 'origin') ?? ''
 )?.[1]
 editFile('README.md', (markdown) =>
-  repositorySlug && repositorySlug !== TEMPLATE_REPOSITORY
+  answers.ci === 'github' && repositorySlug && repositorySlug !== TEMPLATE_REPOSITORY
     ? markdown.replaceAll(TEMPLATE_REPOSITORY, repositorySlug)
     : markdown.replace(/^\[!\[CI\]\(.*\n/m, '')
 )
@@ -579,6 +648,22 @@ if (flags.install) {
 run('pnpm', ['exec', 'prettier', '--write', '--log-level=warn', '.'])
 run('pnpm', ['exec', 'eslint', '--fix', '.'])
 
+const RENOVATE =
+  'Install Renovate for dependency updates: https://docs.renovatebot.com/getting-started/installing-onboarding/'
+const CI_NEXT_STEPS = {
+  github: ['Add the APP_USERNAME / APP_PASSWORD secrets: Settings > Secrets and variables > Actions'],
+  gitlab: [
+    'Add masked CI/CD variables APP_USERNAME / APP_PASSWORD: Settings > CI/CD > Variables',
+    'Schedule the nightly run: Build > Pipeline schedules',
+    RENOVATE
+  ],
+  bitbucket: [
+    'Enable Pipelines, then add secured repository variables APP_USERNAME / APP_PASSWORD',
+    'Schedule the "nightly" and "audit" custom pipelines: Pipelines > Schedules',
+    RENOVATE
+  ]
+}
+
 const configFile = answers.language === 'ts' ? 'config/environments.ts' : 'config/environments.js'
 prompts.note(
   [
@@ -587,10 +672,8 @@ prompts.note(
     'Add secrets locally:         cp .env.example .env',
     'Download the browsers:       pnpm exec playwright install',
     'Run the tests:               pnpm test:ui',
-    'Add the APP_USERNAME / APP_PASSWORD secrets in GitHub: Settings > Secrets and variables > Actions',
-    ...(answers.visual
-      ? ['Make the visual baselines of your app: pnpm test:visual, or the "Update screenshots" workflow']
-      : [])
+    ...CI_NEXT_STEPS[answers.ci],
+    ...(answers.visual ? ['Make the visual baselines of your app: pnpm test:visual, or in CI (README > Visual)'] : [])
   ]
     .map((step, index) => `${index + 1}. ${step}`)
     .join('\n'),

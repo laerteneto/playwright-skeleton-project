@@ -1,0 +1,158 @@
+# Bitbucket Pipelines for the Playwright suite.
+#
+# Pull requests: static analysis, then the @smoke tests. main: every test.
+# Custom pipelines (Pipelines > Run pipeline):
+#   run-tests           pick the project, tags and environment
+#   nightly             every test in every browser project. Schedule it in Pipelines > Schedules
+#                       (e.g. daily, branch main).
+#   audit               dependency audit (pnpm audit). Schedule it too, e.g. weekly.
+# <init:visual>
+#   update-screenshots  create or update the visual baselines inside the Playwright image (download the artifact)
+# </init:visual>
+# Secrets: Repository settings > Repository variables, secured: APP_USERNAME, APP_PASSWORD.
+#
+# The E2E steps always pass so that the Report step runs after them; the Report step merges the reports of every
+# machine and fails when any test failed. Failed tests are also listed in each E2E step's Tests tab.
+
+# Node.js with the same major as .nvmrc, for the steps that need no browser.
+image: node:24-slim
+
+definitions:
+  caches:
+    pnpm:
+      key:
+        files: [pnpm-lock.yaml]
+      path: .pnpm-store
+
+  # YAML anchors are defined where they are first used: &install in "Static analysis", &run-tests in "E2E".
+  steps:
+    - step: &static-analysis
+        name: Static analysis
+        max-time: 10
+        caches: [pnpm]
+        script:
+          # Installs pnpm (the version in package.json "packageManager") and the dependencies.
+          - &install >-
+            npm install --global --silent "$(node -p "require('./package.json').packageManager")" &&
+            pnpm config set store-dir .pnpm-store &&
+            pnpm install --frozen-lockfile
+          - pnpm format:check
+          - pnpm lint
+          - pnpm typecheck
+
+    # Tests are split across the parallel copies of this step with --shard. Add copies below as the suite grows.
+    - step: &e2e
+        name: E2E
+        # The official Playwright image: browsers included. Keep its version equal to @playwright/test in
+        # package.json (Renovate updates both in one pull request).
+        image: mcr.microsoft.com/playwright:v1.65.2-noble
+        # Browsers need more memory than the default 4 GB step.
+        size: 2x
+        max-time: 30
+        caches: [pnpm]
+        script:
+          - *install
+          # PROJECT (default chromium, empty for every project), GREP (pull requests default to @smoke).
+          - &run-tests |
+            if [ -n "$BITBUCKET_PR_ID" ] && [ -z "$GREP" ]; then GREP=@smoke; fi
+            set -- --shard "$((BITBUCKET_PARALLEL_STEP + 1))/$BITBUCKET_PARALLEL_STEP_COUNT"
+            if [ -n "${PROJECT-chromium}" ]; then set -- "$@" --project "${PROJECT-chromium}"; fi
+            if [ -n "$GREP" ]; then set -- "$@" --grep "$GREP"; fi
+            status=0
+            pnpm exec playwright test "$@" || status=$?
+            mkdir -p test-status && echo "$status" > "test-status/$BITBUCKET_PARALLEL_STEP"
+        artifacts:
+          - blob-report/**
+          - test-status/**
+
+    - step: &report
+        name: Report
+        max-time: 10
+        caches: [pnpm]
+        script:
+          - *install
+          # One HTML report from every machine, with the traces of retried tests.
+          - pnpm exec playwright merge-reports --reporter html blob-report
+          - if grep -qv '^0$' test-status/*; then echo "Some tests failed. See the Playwright report artifact."; exit 1; fi
+        artifacts:
+          - playwright-report/**
+
+    - step: &audit
+        name: Dependency audit
+        max-time: 10
+        caches: [pnpm]
+        script:
+          - *install
+          - pnpm audit --audit-level high
+
+pipelines:
+  pull-requests:
+    '**':
+      - step: *static-analysis
+      - parallel:
+          steps:
+            - step: *e2e
+            - step: *e2e
+      - step: *report
+
+  branches:
+    main:
+      - step: *static-analysis
+      - parallel:
+          steps:
+            - step: *e2e
+            - step: *e2e
+      - step: *report
+
+  custom:
+    run-tests:
+      - variables:
+          - name: PROJECT
+            default: chromium
+            allowed-values: [chromium, firefox, webkit]
+          - name: GREP
+            description: Only run tests matching this (e.g. "@smoke" or "@api"). Empty runs everything.
+          - name: TEST_ENV
+            description: Target environment (see config/environments.ts). Empty uses the default.
+      - step: *static-analysis
+      - parallel:
+          steps:
+            - step: *e2e
+            - step: *e2e
+      - step: *report
+
+    nightly:
+      - parallel:
+          steps:
+            - step:
+                <<: *e2e
+                name: Nightly
+                script:
+                  # Every project.
+                  - export PROJECT=''
+                  - *install
+                  - *run-tests
+            - step:
+                <<: *e2e
+                name: Nightly
+                script:
+                  - export PROJECT=''
+                  - *install
+                  - *run-tests
+      - step: *report
+
+    # Its own pipeline: in the nightly's parallel group it would change the shard count of the test steps.
+    audit:
+      - step: *audit
+    # <init:visual>
+
+    update-screenshots:
+      - step:
+          <<: *e2e
+          name: Update screenshots
+          script:
+            - *install
+            - pnpm exec playwright test --project chromium --grep @visual --update-snapshots
+          artifacts:
+            - tests/**/__screenshots__/**
+    # </init:visual>
