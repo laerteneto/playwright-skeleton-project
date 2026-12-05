@@ -6,7 +6,12 @@ import { expect, test } from '../../support/fixtures'
  *
  * Add the key pages of your application to the list below.
  */
-const pagesToAudit = ['/', '/login']
+const pagesToAudit = [
+  '/',
+  // <init:examples>
+  '/login'
+  // </init:examples>
+]
 
 test.describe('Accessibility', { tag: '@a11y' }, () => {
   for (const path of pagesToAudit) {

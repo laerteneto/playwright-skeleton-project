@@ -1,6 +1,6 @@
 name: E2E
 
-# Reusable workflow, called by ci.yml, nightly.yml and update-screenshots.yml.
+# Reusable workflow, called by ci.yml and nightly.yml (and update-screenshots.yml, for visual baselines).
 # Runs Playwright inside the official Docker image (same version as @playwright/test in package.json, so they can
 # never drift apart), split across machines with --shard. Each machine uploads a blob report; the report job merges
 # them into one HTML report and one JUnit file.
@@ -27,10 +27,12 @@ on:
         description: Name of the HTML report artifact.
         type: string
         default: playwright-report
+      # <init:visual>
       update-snapshots:
         description: Create or update the visual baselines and upload them as an artifact.
         type: boolean
         default: false
+      # </init:visual>
 
 permissions:
   contents: read
@@ -84,7 +86,9 @@ jobs:
       PROJECT: ${{ inputs.project }}
       GREP: ${{ inputs.grep }}
       SHARD: ${{ matrix.shard }}/${{ inputs.shards }}
+      # <init:visual>
       UPDATE_SNAPSHOTS: ${{ inputs.update-snapshots }}
+      # </init:visual>
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -96,7 +100,9 @@ jobs:
           args=(--shard "$SHARD")
           [[ -n "$PROJECT" ]] && args+=(--project "$PROJECT")
           [[ -n "$GREP" ]] && args+=(--grep "$GREP")
+          # <init:visual>
           [[ "$UPDATE_SNAPSHOTS" == "true" ]] && args+=(--update-snapshots)
+          # </init:visual>
           pnpm exec playwright test "${args[@]}"
 
       - name: Upload blob report
@@ -107,6 +113,7 @@ jobs:
           path: blob-report
           retention-days: 1
 
+      # <init:visual>
       - name: Upload visual baselines
         if: ${{ inputs.update-snapshots }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -114,6 +121,7 @@ jobs:
           name: screenshots-${{ matrix.shard }}
           path: tests/**/__screenshots__/
           if-no-files-found: ignore
+      # </init:visual>
 
   report:
     name: Report

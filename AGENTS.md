@@ -54,7 +54,12 @@ Before you say a change is done: run `pnpm verify` and the specs you touched, an
 - **Tags:** every `test.describe` gets a `tag` (`@smoke` = critical paths that run on every pull request in CI).
   Allowed tags are listed in `eslint.config.mjs` (`TEST_TAGS`); add new tags there first.
 - **No `test.only`, and no `test.skip` without a condition** in committed code (ESLint blocks them).
+
+<!-- <init:ts> -->
+
 - TypeScript is strict: no `any`, no non-null assertions, no `@ts-ignore`. Fix the type instead.
+
+<!-- </init:ts> -->
 
 ## Test structure
 
@@ -73,7 +78,12 @@ This template ships two interchangeable structures, each with its own version of
 - Locators are `readonly` properties set in the constructor. Specs assert on them:
   `await expect(loginPage.heading).toBeVisible()`.
 - Methods are `async` and do one user-level thing (`logIn(username, password)`). The test decides what to assert.
+
+<!-- <init:examples> -->
+
 - Example: `support/pages/LoginPage.ts`.
+
+<!-- </init:examples> -->
 
 <!-- </init:pom> -->
 <!-- <init:functional> -->
@@ -84,9 +94,25 @@ This template ships two interchangeable structures, each with its own version of
   No classes, no shared state.
 - Functions that return locators are named after what they find (`loginHeading(page)`), actions after what the user
   does (`logIn(page, username, password)`). Specs import exactly what they use.
+
+<!-- <init:examples> -->
+
 - Example: `support/actions/login.ts`.
 
+<!-- </init:examples> -->
+
 <!-- </init:functional> -->
+
+<!-- <init:template> -->
+
+## Template maintenance
+
+This repository is a template. `pnpm run init` (`scripts/init.mjs`) turns it into a team's project and removes what
+the team did not choose. When you add optional code, wrap it in init marker comments like the existing ones (syntax
+and feature names: the top of `scripts/init.mjs`), and check the result in a copy: the `template-variants` CI job
+generates every kind of project and runs `pnpm verify` and the smoke tests in each.
+
+<!-- </init:template> -->
 
 ## CI pipeline contract
 
@@ -114,6 +140,8 @@ another provider (Azure DevOps, Jenkins, CircleCI…). The existing pipeline fil
 - **Results:** publish the JUnit file as test results; keep `playwright-report/` (it holds the traces) as an
   artifact for 14 days. List flaky tests (status `flaky` in a merged `json` report) in the run summary.
 
+<!-- <init:ai-skills> -->
+
 ## Playwright AI skills
 
 The official Playwright skills are installed in `.claude/skills/` (Claude Code) and `.agents/skills/` (Cursor,
@@ -126,3 +154,5 @@ Copilot, Codex):
 
 When a skill's generic advice conflicts with this file (for example where locators live), this file wins.
 Do not edit the skill files; update them with `pnpm ai:skills:update`.
+
+<!-- </init:ai-skills> -->

@@ -25,6 +25,39 @@ Playwright recommends already wired up, so a team can start writing tests on day
 - **Quality gates**: Prettier, ESLint (type-aware, with the Playwright plugin), `tsc`, Husky + lint-staged,
   Conventional Commits
 - **AI-ready**: the official Playwright agent skills and an `AGENTS.md` with the project's conventions
+- **A setup wizard** that keeps only what you choose
+
+## Start a new project from this template
+
+1. Click **Use this template → Create a new repository** on GitHub, and clone your new repository. (Or clone this
+   one, if you are changing the template itself.)
+2. Install and run the setup wizard:
+
+   ```bash
+   corepack enable
+   pnpm install
+   pnpm run init
+   ```
+
+   The wizard asks for:
+
+   | Question       | Options                                                                           |
+   | -------------- | --------------------------------------------------------------------------------- |
+   | Owner          | Company or team: `package.json` author and an all-rights-reserved `LICENSE`       |
+   | Language       | TypeScript (recommended) or JavaScript (still type-checked through `checkJs`)     |
+   | Test structure | Page objects as fixtures, or functional helpers (see `AGENTS.md`)                 |
+   | Staging URL    | Written to `config/environments.ts`                                               |
+   | Examples       | Keep or remove the example tests (they run against a public demo site)            |
+   | Modules        | Accessibility (axe-core), visual comparisons, mobile emulation                    |
+   | Security scans | CodeQL and dependency review (private repositories need GitHub Advanced Security) |
+   | AI skills      | The official Playwright agent skills, for Claude Code, Cursor, Copilot and Codex  |
+
+   It removes what you did not pick (files, dependencies, CI steps and these template instructions), replaces the
+   template's open-source licence and author with your own, points the CI badge at your repository, then
+   reinstalls. Every question has a flag for scripted use: `pnpm run init --help`.
+
+3. Commit the result and push. The wizard ends with a numbered list of next steps: point the suite at your app,
+   add your local secrets, run the tests, and add the CI secrets ([CI/CD](#cicd)).
 
 <!-- </init:template> -->
 
@@ -120,6 +153,8 @@ The conventions are in [AGENTS.md](AGENTS.md) and walkthroughs in [CONTRIBUTING.
 form. Point it at your application's login endpoint. Tests of the login form itself opt out with
 `test.use({ storageState: LOGGED_OUT })`.
 
+<!-- <init:visual> -->
+
 ### Visual comparisons
 
 `await expect(page).toHaveScreenshot()` compares the page with a committed baseline image. Fonts and rendering
@@ -128,6 +163,8 @@ image (the one CI uses); elsewhere these tests are skipped. Run `pnpm test:visua
 update the baselines, review the images, and commit them. No Docker? Run the **Update screenshots** workflow on
 your branch in GitHub Actions (Actions → Update screenshots → Run workflow), download the `screenshots-1` artifact,
 and copy the images into `tests/`.
+
+<!-- </init:visual> -->
 
 ## Reports
 
@@ -206,9 +243,14 @@ updates the CI Docker image. TypeScript 7 and new `@types/node` majors are held 
 ## AI tooling
 
 - [`AGENTS.md`](AGENTS.md) holds the conventions for every AI agent (`CLAUDE.md` points to it).
+
+<!-- <init:ai-skills> -->
+
 - The official Playwright agent skills are installed for Claude Code (`.claude/skills/`) and for Cursor, Copilot
   and Codex (`.agents/skills/`). With `playwright-cli` an agent drives a real browser to explore the app and write
   tests; with `playwright-trace` it reads the trace of a failed test. Update them with `pnpm ai:skills:update`.
+
+<!-- </init:ai-skills> -->
 
 ## Troubleshooting
 
