@@ -1,0 +1,32 @@
+{
+  "name": "create-playwright-skeleton",
+  "version": "1.0.0",
+  "description": "Start a Playwright end-to-end test suite, standalone or inside your app repository: npm create playwright-skeleton",
+  "keywords": [
+    "playwright",
+    "e2e",
+    "testing",
+    "test-automation",
+    "create",
+    "template"
+  ],
+  "homepage": "https://github.com/laerteneto/playwright-skeleton-project#readme",
+  "bugs": "https://github.com/laerteneto/playwright-skeleton-project/issues",
+  "license": "ISC",
+  "author": "Laerte Neto",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/laerteneto/playwright-skeleton-project.git",
+    "directory": "packages/create-playwright-skeleton"
+  },
+  "type": "module",
+  "bin": {
+    "create-playwright-skeleton": "index.mjs"
+  },
+  "files": [
+    "index.mjs"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

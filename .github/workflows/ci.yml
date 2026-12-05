@@ -345,4 +345,56 @@ jobs:
           pnpm exec playwright install --with-deps chromium
           mkdir -p .auth && echo '{"cookies":[],"origins":[]}' > .auth/user.json
           pnpm exec playwright test tests/smoke --project chromium --no-deps
+
+  # Template repository only: the npm create launcher, packed from this branch, inside a new app repository and as a
+  # standalone project.
+  launcher-template:
+    name: Template (npm create launcher)
+    needs: static-analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # The commit whose template the standalone run downloads from GitHub.
+      TEMPLATE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+
+      - name: Check the launcher's version matches its package.json
+        working-directory: packages/create-playwright-skeleton
+        run: |
+          version=$(jq -r .version package.json)
+          if ! grep -q "^const VERSION = '$version'" index.mjs; then
+            echo "::error file=packages/create-playwright-skeleton/index.mjs::VERSION must be $version, like package.json"
+            exit 1
+          fi
+
+      - name: Pack the launcher
+        working-directory: packages/create-playwright-skeleton
+        run: echo "LAUNCHER=$RUNNER_TEMP/$(npm pack --pack-destination "$RUNNER_TEMP" | tail -n 1)" >> "$GITHUB_ENV"
+
+      - name: Inside an app repository (this branch's template)
+        working-directory: ${{ runner.temp }}
+        env:
+          # A local copy of the template instead of the release download.
+          CREATE_PLAYWRIGHT_SKELETON_SOURCE: ${{ github.workspace }}
+        run: |
+          mkdir app
+          git -C app init --quiet
+          cd app
+          npm exec --yes --package="$LAUNCHER" -- create-playwright-skeleton -- --yes
+          test -f .github/workflows/e2e.yml
+          grep -q '"name": "app-e2e"' e2e/package.json
+          cd e2e
+          pnpm verify
+
+      - name: Standalone, downloaded from GitHub (this commit)
+        working-directory: ${{ runner.temp }}
+        run: |
+          npm exec --yes --package="$LAUNCHER" -- create-playwright-skeleton my-tests --ref "$TEMPLATE_REF" -- --yes
+          cd my-tests
+          pnpm verify
+          pnpm exec playwright install-deps chromium
+          pnpm exec playwright test --project chromium --grep @smoke
   # </init:template>
