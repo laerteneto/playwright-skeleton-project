@@ -17,10 +17,12 @@ Playwright recommends already wired up, so a team can start writing tests on day
 - **Environments** in one typed file, with a safety switch that refuses to run against protected environments
 - **Test tags** (`@smoke`, `@regression`…), checked by ESLint so a typo cannot hide a test
 - **Built-in reporting only**: HTML report with traces, JUnit for CI, blob reports merged across machines
-- **GitHub Actions**: static analysis, tests split across machines in the official Playwright Docker image, one
-  merged HTML report, JUnit results, flaky-test summary and a nightly run on every browser
-- **Dependency updates** with Dependabot, weekly and grouped; the Docker image follows the Playwright version
-- **Security**: CodeQL and dependency review
+- **Your CI provider**: GitHub Actions, GitLab CI/CD or Bitbucket Pipelines: static analysis, tests split across
+  machines in the official Playwright Docker image, one merged HTML report, JUnit results and a nightly run on every
+  browser
+- **Dependency updates**: Dependabot (GitHub) or Renovate (GitLab, Bitbucket), weekly and grouped; the Docker image
+  follows the Playwright version
+- **Security** (GitHub): CodeQL and dependency review
 - **Examples** of UI, API, network mocking, accessibility (axe-core) and visual comparison tests
 - **Quality gates**: Prettier, ESLint (type-aware, with the Playwright plugin), `tsc`, Husky + lint-staged,
   Conventional Commits
@@ -41,23 +43,24 @@ Playwright recommends already wired up, so a team can start writing tests on day
 
    The wizard asks for:
 
-   | Question       | Options                                                                           |
-   | -------------- | --------------------------------------------------------------------------------- |
-   | Owner          | Company or team: `package.json` author and an all-rights-reserved `LICENSE`       |
-   | Language       | TypeScript (recommended) or JavaScript (still type-checked through `checkJs`)     |
-   | Test structure | Page objects as fixtures, or functional helpers (see `AGENTS.md`)                 |
-   | Staging URL    | Written to `config/environments.ts`                                               |
-   | Examples       | Keep or remove the example tests (they run against a public demo site)            |
-   | Modules        | Accessibility (axe-core), visual comparisons, mobile emulation                    |
-   | Security scans | CodeQL and dependency review (private repositories need GitHub Advanced Security) |
-   | AI skills      | The official Playwright agent skills, for Claude Code, Cursor, Copilot and Codex  |
+   | Question       | Options                                                                          |
+   | -------------- | -------------------------------------------------------------------------------- |
+   | Owner          | Company or team: `package.json` author and an all-rights-reserved `LICENSE`      |
+   | Language       | TypeScript (recommended) or JavaScript (still type-checked through `checkJs`)    |
+   | Test structure | Page objects as fixtures, or functional helpers (see `AGENTS.md`)                |
+   | CI provider    | GitHub Actions, GitLab CI/CD or Bitbucket Pipelines                              |
+   | Staging URL    | Written to `config/environments.ts`                                              |
+   | Examples       | Keep or remove the example tests (they run against a public demo site)           |
+   | Modules        | Accessibility (axe-core), visual comparisons, mobile emulation                   |
+   | Security scans | GitHub only: CodeQL and dependency review (private repos need Advanced Security) |
+   | AI skills      | The official Playwright agent skills, for Claude Code, Cursor, Copilot and Codex |
 
    It removes what you did not pick (files, dependencies, CI steps and these template instructions), replaces the
    template's open-source licence and author with your own, points the CI badge at your repository, then
    reinstalls. Every question has a flag for scripted use: `pnpm run init --help`.
 
 3. Commit the result and push. The wizard ends with a numbered list of next steps: point the suite at your app,
-   add your local secrets, run the tests, and add the CI secrets ([CI/CD](#cicd)).
+   add your local secrets, run the tests, and set up your CI provider ([CI/CD](#cicd)).
 
 <!-- </init:template> -->
 
@@ -160,9 +163,25 @@ form. Point it at your application's login endpoint. Tests of the login form its
 `await expect(page).toHaveScreenshot()` compares the page with a committed baseline image. Fonts and rendering
 differ per operating system, so the baselines are only created and compared inside the official Playwright Docker
 image (the one CI uses); elsewhere these tests are skipped. Run `pnpm test:visual` (needs Docker) to create or
-update the baselines, review the images, and commit them. No Docker? Run the **Update screenshots** workflow on
-your branch in GitHub Actions (Actions → Update screenshots → Run workflow), download the `screenshots-1` artifact,
-and copy the images into `tests/`.
+update the baselines, review the images, and commit them. No Docker? Let CI make them, on your branch, then
+download the images and copy them into `tests/`:
+
+<!-- <init:github> -->
+
+- GitHub Actions: Actions → Update screenshots → Run workflow; the images are in the `screenshots-1` artifact.
+
+<!-- </init:github> -->
+<!-- <init:gitlab> -->
+
+- GitLab: Build → Pipelines → Run pipeline with the variable `UPDATE_SCREENSHOTS` = `true`; the images are in the
+  `update-screenshots` job's artifact.
+
+<!-- </init:gitlab> -->
+<!-- <init:bitbucket> -->
+
+- Bitbucket: run the `update-screenshots` custom pipeline; the images are in its artifact.
+
+<!-- </init:bitbucket> -->
 
 <!-- </init:visual> -->
 
@@ -197,9 +216,11 @@ hook).
 
 ## CI/CD
 
-Every pipeline does the same: static analysis → tests split across machines → one merged report. Pull requests run
-the `@smoke` tests and `main` runs everything. A nightly run covers every browser project and audits the
+Every CI provider runs the same pipeline: static analysis → tests split across machines → one merged report. Pull
+requests run the `@smoke` tests and `main` runs everything. A nightly run covers every browser project and audits the
 dependencies. To port it to another provider, see the CI contract in [AGENTS.md](AGENTS.md#ci-pipeline-contract).
+
+<!-- <init:github> -->
 
 ### GitHub Actions
 
@@ -233,12 +254,73 @@ The tests run in the official `mcr.microsoft.com/playwright` image whose version
 in `package.json`, so the browsers always match the package and need no download or cache. Node.js comes from
 `.nvmrc` and pnpm from `package.json`, as on your machine.
 
+<!-- </init:github> -->
+<!-- <init:gitlab> -->
+
+### GitLab CI/CD
+
+`.gitlab-ci.yml` runs static analysis, then the tests on 2 machines (`parallel: 2` with `--shard`), then a `report`
+job that merges the reports. Merge requests run `@smoke`; the default branch runs everything.
+
+Setup:
+
+1. **Variables** (Settings → CI/CD → Variables), masked and protected: `APP_USERNAME` and `APP_PASSWORD` for your
+   test user. Optional: `TEST_ENV` and `BASE_URL`.
+2. **Nightly**: create a schedule in Build → Pipeline schedules (e.g. `0 3 * * 1-5`). Scheduled pipelines run every
+   test in every browser project, and `pnpm audit`.
+3. Run a pipeline by hand with Build → Pipelines → Run pipeline, setting `PROJECT`, `GREP` or `TEST_ENV`.
+
+Results: failed tests appear in the merge request widget and the pipeline's **Tests** tab (JUnit), and the
+**Playwright report** artifact of the `report` job (kept 14 days) is the merged HTML report with traces.
+
+<!-- </init:gitlab> -->
+<!-- <init:bitbucket> -->
+
+### Bitbucket Pipelines
+
+`bitbucket-pipelines.yml` runs static analysis, then the tests in 2 parallel steps (`--shard`), then a **Report**
+step that merges the reports and fails when any test failed. Pull requests run `@smoke`; `main` runs everything.
+
+Setup:
+
+1. Enable Pipelines (Repository settings → Pipelines → Settings).
+2. **Repository variables** (Repository settings → Repository variables), secured: `APP_USERNAME` and
+   `APP_PASSWORD` for your test user. Optional: `TEST_ENV` and `BASE_URL`.
+3. **Schedules** (Pipelines → Schedules): the `nightly` custom pipeline (every test in every browser project), and
+   the `audit` custom pipeline (`pnpm audit`), e.g. weekly.
+4. Run the `run-tests` custom pipeline by hand to pick the project, tags and environment.
+
+Results: failed tests appear in each test step's **Tests** tab (JUnit), and the **Report** step's
+`playwright-report/` artifact (kept 14 days) is the merged HTML report with traces.
+
+<!-- </init:bitbucket> -->
+<!-- <init:not-github> -->
+
+GitLab and Bitbucket cannot read the Docker image version from `package.json`, so the image tag
+(`mcr.microsoft.com/playwright:v<version>-noble`) is written in the pipeline file. Keep it equal to
+`@playwright/test`: Renovate updates both in the same pull request.
+
+<!-- </init:not-github> -->
+
 ### Dependency updates
+
+<!-- <init:github> -->
 
 Dependabot opens grouped pull requests every Monday (at most 5 open): Playwright packages together, lint and
 format tools together, then other minor and patch updates, plus GitHub Actions. Updating `@playwright/test` also
 updates the CI Docker image. TypeScript 7 and new `@types/node` majors are held back (see the comments in
 `.github/dependabot.yml`).
+
+<!-- </init:github> -->
+<!-- <init:not-github> -->
+
+[Renovate](https://docs.renovatebot.com/getting-started/installing-onboarding/) opens grouped pull requests every
+Monday (at most 5 open): the Playwright packages and the CI Docker image together, lint and format tools together,
+then other minor and patch updates. TypeScript 7 and new Node.js majors are held back (see the descriptions in
+`renovate.json`): upgrade `.nvmrc`, `@types/node` and the `node` CI image together, by hand. Install the Renovate
+app for your GitLab or Bitbucket workspace to turn it on.
+
+<!-- </init:not-github> -->
 
 ## AI tooling
 
