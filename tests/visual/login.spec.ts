@@ -13,9 +13,9 @@ test.describe('Visual', { tag: '@visual' }, () => {
   test.skip(!inPlaywrightImage, 'Screenshots are compared only inside the Playwright Docker image')
   test.skip(({ browserName }) => browserName !== 'chromium', 'One browser is enough for visual comparisons')
 
-  test('home page looks the same', async ({ page }) => {
-    await page.goto('/')
+  test('login page looks the same', async ({ page }) => {
+    await page.goto('/login')
 
-    await expect(page).toHaveScreenshot('home.png', { fullPage: true })
+    await expect(page).toHaveScreenshot('login.png')
   })
 })

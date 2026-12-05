@@ -161,16 +161,16 @@ jobs:
         env:
           REPORT_NAME: ${{ inputs.report-name }}
         run: |
-          flaky=$(jq -r '.. | objects | select(has("specs")) | .specs[]
+          mapfile -t flaky < <(jq -r '.. | objects | select(has("specs")) | .specs[]
             | select(any(.tests[]; .status == "flaky")) | "\(.file) › \(.title)"' results/results.json | sort -u)
-          if [[ -z "$flaky" ]]; then
+          if (( ${#flaky[@]} == 0 )); then
             echo "No flaky tests in this run." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           {
             echo "### Flaky tests (passed only after a retry)"
-            echo "$flaky" | sed 's/^/- /'
+            printf -- '- %s\n' "${flaky[@]}"
             echo
             echo "Open the **$REPORT_NAME** artifact and the test's trace to see why."
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "$flaky" | sed 's/^/::warning::Flaky test: /'
+          printf '::warning::Flaky test: %s\n' "${flaky[@]}"
