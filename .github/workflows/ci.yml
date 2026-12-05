@@ -48,10 +48,13 @@ jobs:
       - name: TypeScript
         run: pnpm typecheck
 
+      # <init:standalone>
+      # Inside an app repository this would lint the app's own workflows too, so it is left to the app.
       - name: Lint GitHub Actions workflows
         uses: docker://rhysd/actionlint:1.7.12
         with:
           args: -color
+      # </init:standalone>
 
       # <init:template>
       - name: Validate the Dependabot file
@@ -208,4 +211,138 @@ jobs:
             echo "::error::init markers left behind"
             exit 1
           fi
+
+  # Template repository only: the "inside an app repository" layout, as a copy to move over (the suite in e2e/) and
+  # in place inside an app repository (the suite in tests/e2e/, next to an existing dependabot.yml). The fake app is
+  # Python's HTTP server: Playwright must start it (webServer) for the smoke tests to pass.
+  app-layout-templates:
+    name: Template (app layout, ${{ matrix.name }})
+    needs: static-analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: GitHub, copy
+            mode: copy
+            flags: --layout app --ci github --structure functional --no-examples
+            pipeline: .github
+            smoke: true
+          - name: GitHub, in place, JavaScript
+            mode: in-place
+            flags: --ci github --language js --no-examples
+            pipeline: .github
+            smoke: true
+          - name: GitLab, copy
+            mode: copy
+            flags: --layout app --ci gitlab --visual
+            pipeline: .gitlab-ci.yml
+            schema: vendor.gitlab-ci
+            transform: --data-transform=gitlab-ci
+            smoke: false
+          - name: Bitbucket, in place
+            mode: in-place
+            flags: --ci bitbucket --visual
+            pipeline: bitbucket-pipelines.yml
+            schema: vendor.bitbucket-pipelines
+            transform: ''
+            smoke: false
+    env:
+      FLAGS: ${{ matrix.flags }}
+      MODE: ${{ matrix.mode }}
+      PIPELINE_FILE: ${{ matrix.pipeline }}
+      PIPELINE_SCHEMA: ${{ matrix.schema }}
+      PIPELINE_TRANSFORM: ${{ matrix.transform }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+
+      # The project is generated in a copy, so the wizard cannot delete the actions this job is running.
+      - name: Prepare the folders
+        run: |
+          if [[ "$MODE" == in-place ]]; then
+            repo="$RUNNER_TEMP/app"
+            mkdir -p "$repo/.github" && git -C "$repo" init -q
+            printf 'version: 2\nupdates: []\n' > "$repo/.github/dependabot.yml"
+            mkdir -p "$repo/tests" && cp -a . "$repo/tests/e2e"
+            { echo "REPO=$repo"; echo "WIZARD=$repo/tests/e2e"; echo "SUITE=$repo/tests/e2e"; } >> "$GITHUB_ENV"
+          else
+            cp -a . "$RUNNER_TEMP/project"
+            {
+              echo "REPO=$RUNNER_TEMP/project"
+              echo "WIZARD=$RUNNER_TEMP/project"
+              echo "SUITE=$RUNNER_TEMP/project/e2e"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Generate the project
+        working-directory: ${{ env.WIZARD }}
+        run: |
+          # shellcheck disable=SC2086 # FLAGS holds several flags
+          node scripts/init.mjs --yes --app-start 'python3 -m http.server 4300' --app-url http://localhost:4300 $FLAGS
+
+      - name: Static analysis
+        working-directory: ${{ env.SUITE }}
+        run: pnpm verify
+
+      - name: Check the layout
+        working-directory: ${{ env.REPO }}
+        run: |
+          if grep -rn '<init:\|</init:' --exclude-dir=node_modules --exclude-dir=.git .; then
+            echo "::error::init markers left behind"
+            exit 1
+          fi
+          for file in .github .gitlab-ci.yml bitbucket-pipelines.yml; do
+            if [[ "$file" != "$PIPELINE_FILE" && "$file" != .github && -e "$file" ]]; then
+              echo "::error::$file should not be there"
+              exit 1
+            fi
+          done
+          for owned in .husky commitlint.config.mjs lint-staged.config.mjs LICENSE SECURITY.md; do
+            if [[ -e "$SUITE/$owned" ]]; then
+              echo "::error::$owned belongs to the app repository and should have been removed"
+              exit 1
+            fi
+          done
+          if [[ "$MODE" == copy ]]; then
+            root=$(find . -mindepth 1 -maxdepth 1 ! -name .git -printf '%P\n' | sort | paste -sd ' ' -)
+            expected=$([[ "$PIPELINE_FILE" == .github ]] && echo '.github e2e' || echo "$PIPELINE_FILE e2e renovate.json")
+            if [[ "$root" != "$expected" ]]; then
+              echo "::error::Expected only $expected at the root, found: $root"
+              exit 1
+            fi
+          else
+            if [[ -e "$SUITE/.git" ]]; then
+              echo "::error::The template's .git folder should have been removed"
+              exit 1
+            fi
+            if [[ "$PIPELINE_FILE" == .github ]]; then
+              grep -q 'updates: \[\]' .github/dependabot.yml || { echo "::error::dependabot.yml was overwritten"; exit 1; }
+              [[ -f "$SUITE/ci-to-merge/.github/dependabot.yml" ]] || { echo "::error::ci-to-merge is missing"; exit 1; }
+            fi
+          fi
+
+      - name: Lint the generated workflows
+        if: ${{ matrix.pipeline == '.github' }}
+        working-directory: ${{ env.REPO }}
+        run: docker run --rm --volume "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.12 -color
+
+      - name: Validate the pipeline and Renovate files
+        if: ${{ matrix.pipeline != '.github' }}
+        working-directory: ${{ env.REPO }}
+        run: |
+          # shellcheck disable=SC2086 # PIPELINE_TRANSFORM is empty or a single flag
+          pipx run check-jsonschema==0.40.0 --builtin-schema "$PIPELINE_SCHEMA" $PIPELINE_TRANSFORM "$PIPELINE_FILE"
+          pipx run check-jsonschema==0.40.0 --builtin-schema vendor.renovate renovate.json
+
+      # No test user for the fake app: skip the login setup and start from an empty session.
+      - name: Smoke tests (Playwright starts the app)
+        if: ${{ matrix.smoke }}
+        working-directory: ${{ env.SUITE }}
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          mkdir -p .auth && echo '{"cookies":[],"origins":[]}' > .auth/user.json
+          pnpm exec playwright test tests/smoke --project chromium --no-deps
   # </init:template>

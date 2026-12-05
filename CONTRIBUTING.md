@@ -9,6 +9,9 @@ Thanks for improving the test suite. This guide covers the day-to-day workflow; 
 2. Write or change tests. Run them while you work with `pnpm test:ui`.
 3. Before pushing, run `pnpm verify` and the specs you touched:
    `pnpm exec playwright test tests/<area>/<file>.spec.ts`.
+
+<!-- <init:standalone> -->
+
 4. Commit with a [Conventional Commit](https://www.conventionalcommits.org) message (enforced by a git hook):
    - `feat: cover guest checkout` (new tests or capabilities)
    - `fix: stabilise login spec on slow networks`
@@ -22,6 +25,13 @@ Git hooks (installed automatically by `pnpm install`):
 | `pre-commit` | ESLint + Prettier on staged files (lint-staged) |
 | `commit-msg` | commitlint (Conventional Commits)               |
 | `pre-push`   | Type check of the whole project                 |
+
+<!-- </init:standalone> -->
+<!-- <init:in-app> -->
+
+4. Commit following the application repository's conventions, and open a pull request.
+
+<!-- </init:in-app> -->
 
 ## Adding a feature to the suite
 
