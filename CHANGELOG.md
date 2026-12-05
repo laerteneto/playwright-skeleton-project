@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.1.0](https://github.com/laerteneto/playwright-skeleton-project/compare/playwright-skeleton-project-v1.0.0...playwright-skeleton-project-v1.1.0) (2026-12-05)
+
+
+### Features
+
+* add the npm create playwright-skeleton launcher ([#9](https://github.com/laerteneto/playwright-skeleton-project/issues/9)) ([435a228](https://github.com/laerteneto/playwright-skeleton-project/commit/435a228e880a07ba112491ae8dc1f33daeaa8136))
+* **ci:** add GitLab CI/CD, Bitbucket Pipelines and Renovate ([#7](https://github.com/laerteneto/playwright-skeleton-project/issues/7)) ([a482731](https://github.com/laerteneto/playwright-skeleton-project/commit/a4827319629a5e0d01fd3326352d0a72d4ac44ae))
+* **init:** add the pnpm run init setup wizard ([#6](https://github.com/laerteneto/playwright-skeleton-project/issues/6)) ([00a6b3e](https://github.com/laerteneto/playwright-skeleton-project/commit/00a6b3e2a217b4b84885847a61f8265c1954889a))
+* **init:** set up the suite inside an app repository ([#8](https://github.com/laerteneto/playwright-skeleton-project/issues/8)) ([aa59eb9](https://github.com/laerteneto/playwright-skeleton-project/commit/aa59eb99665e73873b328d74d1bf9f307327e54a))
+
+
+### Bug Fixes
+
+* keep Prettier off the release-please manifest ([#5](https://github.com/laerteneto/playwright-skeleton-project/issues/5)) ([f51cd9b](https://github.com/laerteneto/playwright-skeleton-project/commit/f51cd9bd7c681d20eead0a408dcbfcf3936578cb))
+
 ## 1.0.0 (2026-12-05)
 
 
