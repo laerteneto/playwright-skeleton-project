@@ -6,7 +6,17 @@
       "package-name": "playwright-skeleton-project",
       "changelog-path": "CHANGELOG.md",
       "include-v-in-tag": true,
-      "initial-version": "1.0.0"
+      "extra-files": [
+        {
+          "type": "json",
+          "path": "packages/create-playwright-skeleton/package.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "generic",
+          "path": "packages/create-playwright-skeleton/index.mjs"
+        }
+      ]
     }
   }
 }

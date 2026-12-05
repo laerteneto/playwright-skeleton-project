@@ -31,6 +31,27 @@ Playwright recommends already wired up, so a team can start writing tests on day
 
 ## Start a new project from this template
 
+One command downloads the template, installs it, runs the setup wizard and downloads the browsers (needs pnpm:
+`corepack enable`):
+
+```bash
+npm create playwright-skeleton@latest              # anywhere: a standalone test project in playwright-tests/
+cd my-app && npm create playwright-skeleton@latest # in your app repository: the suite in e2e/
+```
+
+Pass a folder name to choose another one, and wizard options after `--`
+(`npm create playwright-skeleton@latest my-tests -- --language js`).
+
+**Which way to start:**
+
+| Way                                                   | Use it when                          | What to know                                                                                                                                                       |
+| ----------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm create playwright-skeleton@latest` (recommended) | Almost always                        | Installs the latest release, which is tested from npm after each publish. The new folder has no git remote yet, so the CI badge is removed: add it after you push. |
+| **Use this template** on GitHub, then the steps below | You want the GitHub repository first | The wizard points the CI badge at your repository. You get the template's current `main`, not a release.                                                           |
+| `git clone`, then the steps below                     | You are changing the template itself | Keeps the template's history, and `origin` still points at the template.                                                                                           |
+
+By hand:
+
 1. Click **Use this template → Create a new repository** on GitHub, and clone your new repository. (Or clone this
    one, if you are changing the template itself.)
 2. Install and run the setup wizard:
@@ -65,8 +86,8 @@ Playwright recommends already wired up, so a team can start writing tests on day
 
 ### Inside an app repository
 
-To keep the tests next to the application's code, put the template in a folder of the app repository and run the
-wizard there:
+To keep the tests next to the application's code, run `npm create playwright-skeleton@latest` in the app
+repository. It puts the template in `e2e/` (or the folder you pass) and runs the wizard there. By hand, that is:
 
 ```bash
 cd my-app
@@ -98,6 +119,29 @@ prepares an `e2e/` folder and the CI files for you to copy over. If the app uses
 include `e2e/`, exclude it (`'!e2e'` in its `pnpm-workspace.yaml`). In CI the app starts inside the Playwright
 image, which has Node.js and npm; anything else the app needs, install it in its start command, or test a deployed
 environment instead (`TEST_ENV`).
+
+### Publishing the npm launcher (maintainers)
+
+`packages/create-playwright-skeleton` is the `npm create playwright-skeleton` launcher, published on npm as
+[`create-playwright-skeleton`](https://www.npmjs.com/package/create-playwright-skeleton). release-please gives it the
+template's version number, and each GitHub release publishes it from `release.yml`, so a launcher always installs
+the template release with the same number. Merging a release PR publishes it.
+
+After publishing, the `Check the published launcher` job installs the new version from npm the way users do, inside
+a fresh app repository and as a standalone project, then runs `pnpm verify` in both and the smoke tests in the
+standalone one. It also checks that `@latest` points to the new version. To check a published version again, run the
+**Release** workflow by hand (**Actions → Release → Run workflow**) with that version: it releases nothing.
+
+One-time setup:
+
+1. **First version, by hand.** A new package name needs its first version published by a maintainer signed in to
+   npm, before a trusted publisher can be added: `cd packages/create-playwright-skeleton && npm publish --access
+public` (on a commit whose version has a GitHub release, so the launcher can download it).
+2. **Trusted publishing.** On npmjs.com, the package's **Settings → Trusted Publisher**: add a GitHub Actions
+   connection for repository `laerteneto/playwright-skeleton-project` and workflow `release.yml`. The job signs in
+   with OpenID Connect, so no npm token is stored, and npm adds provenance to each version.
+3. **Switch it on.** Set the repository variable `NPM_PUBLISH_ENABLED` to `true`
+   (**Settings → Secrets and variables → Actions → Variables**).
 
 <!-- </init:template> -->
 
