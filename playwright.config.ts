@@ -6,6 +6,12 @@ import { STORAGE_STATE } from './support/auth'
 const isCI = Boolean(process.env['CI'])
 
 /**
+ * Tests that only run in the chromium project: API tests do not use a browser, and visual baselines are made for
+ * one browser and one screen size.
+ */
+const CHROMIUM_ONLY = /(api|visual)\//
+
+/**
  * Playwright configuration: https://playwright.dev/docs/test-configuration
  * The target URL comes from config/environments.ts (TEST_ENV, BASE_URL).
  */
@@ -46,25 +52,24 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], storageState: STORAGE_STATE },
       dependencies: ['setup']
     },
-    // API tests do not use a browser, so they run in the chromium project only.
     {
       name: 'firefox',
       use: { ...devices['Desktop Firefox'], storageState: STORAGE_STATE },
       dependencies: ['setup'],
-      testIgnore: /api\//
+      testIgnore: CHROMIUM_ONLY
     },
     {
       name: 'webkit',
       use: { ...devices['Desktop Safari'], storageState: STORAGE_STATE },
       dependencies: ['setup'],
-      testIgnore: /api\//
+      testIgnore: CHROMIUM_ONLY
     },
     // <init:mobile>
     {
       name: 'mobile',
       use: { ...devices['Pixel 7'], storageState: STORAGE_STATE },
       dependencies: ['setup'],
-      testIgnore: /api\//
+      testIgnore: CHROMIUM_ONLY
     }
     // </init:mobile>
   ]
