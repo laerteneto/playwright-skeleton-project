@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/laerteneto/playwright-skeleton-project/compare/playwright-skeleton-project-v1.1.0...playwright-skeleton-project-v1.1.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **launcher:** drop the browser download from the wizard's next steps ([#11](https://github.com/laerteneto/playwright-skeleton-project/issues/11)) ([d8b8ddc](https://github.com/laerteneto/playwright-skeleton-project/commit/d8b8ddcdf03e686b1ef5a3649439571cd95beea9))
+
 ## [1.1.0](https://github.com/laerteneto/playwright-skeleton-project/compare/playwright-skeleton-project-v1.0.0...playwright-skeleton-project-v1.1.0) (2026-12-05)
 
 
