@@ -5,6 +5,7 @@ name: Update screenshots
 # artifact, review the images, copy them into tests/ and commit them.
 on:
   workflow_dispatch:
+  pull_request:
 
 permissions:
   contents: read
