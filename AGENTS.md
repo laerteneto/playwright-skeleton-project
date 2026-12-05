@@ -8,6 +8,15 @@ Humans: the same rules are explained in more detail in [README.md](README.md) an
 End-to-end test suite built with **Playwright Test**, **TypeScript**, **pnpm** and **Node.js 24** (see `.nvmrc`).
 The suite tests a web application; it is not an application itself.
 
+<!-- <init:in-app> -->
+
+The suite lives in `e2e/` inside the application's repository and has its own `package.json`, lockfile, ESLint,
+Prettier and TypeScript setup. Run every command below from `e2e/`, and keep suite changes inside it (the CI files
+at the repository root are the exception). Do not add the suite's dependencies to the app's `package.json`.
+With `TEST_ENV=local`, Playwright starts the app itself (`webServer` in `playwright.config.ts`).
+
+<!-- </init:in-app> -->
+
 ## Commands
 
 | Task                             | Command                                                     |
@@ -111,7 +120,8 @@ This repository is a template. `pnpm run init` (`scripts/init.mjs`) turns it int
 the team did not choose. When you add optional code, wrap it in init marker comments like the existing ones (syntax
 and feature names: the top of `scripts/init.mjs`), and check the result in a copy: the `template-variants` CI job
 generates every kind of project and runs `pnpm verify` and the smoke tests in each (`pipeline-templates` does the
-same for GitLab and Bitbucket and validates their files against the providers' schemas).
+same for GitLab and Bitbucket and validates their files against the providers' schemas, and `app-layout-templates`
+covers the "inside an app repository" layout).
 
 <!-- </init:template> -->
 

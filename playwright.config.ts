@@ -38,6 +38,21 @@ export default defineConfig({
     video: 'retain-on-failure'
   },
 
+  // <init:in-app>
+  // Starts the application (from the repository root) before the tests and waits for its URL, when testing the
+  // local environment. Other environments are already running. Locally, an app you already started is reused.
+  webServer:
+    environment.name === 'local'
+      ? {
+          command: 'npm start',
+          cwd: '..',
+          url: environment.baseURL,
+          reuseExistingServer: !isCI,
+          timeout: 120_000
+        }
+      : undefined,
+  // </init:in-app>
+
   // <init:visual>
   // Screenshots differ per operating system, so baselines are only generated and compared inside the Playwright
   // Docker image (see tests/visual/). One set of baselines, no platform suffix.

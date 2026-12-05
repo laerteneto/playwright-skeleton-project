@@ -45,6 +45,7 @@ Playwright recommends already wired up, so a team can start writing tests on day
 
    | Question       | Options                                                                          |
    | -------------- | -------------------------------------------------------------------------------- |
+   | Layout         | Own repository, or inside your app repository (see below)                        |
    | Owner          | Company or team: `package.json` author and an all-rights-reserved `LICENSE`      |
    | Language       | TypeScript (recommended) or JavaScript (still type-checked through `checkJs`)    |
    | Test structure | Page objects as fixtures, or functional helpers (see `AGENTS.md`)                |
@@ -62,6 +63,42 @@ Playwright recommends already wired up, so a team can start writing tests on day
 3. Commit the result and push. The wizard ends with a numbered list of next steps: point the suite at your app,
    add your local secrets, run the tests, and set up your CI provider ([CI/CD](#cicd)).
 
+### Inside an app repository
+
+To keep the tests next to the application's code, put the template in a folder of the app repository and run the
+wizard there:
+
+```bash
+cd my-app
+git clone --depth 1 https://github.com/laerteneto/playwright-skeleton-project.git e2e
+cd e2e
+corepack enable
+pnpm install
+pnpm run init
+```
+
+The wizard sees that it is inside another repository and offers **Inside this repository** (`--layout app`). It
+then:
+
+- keeps the suite in that folder, self-contained, with its own `package.json`, `pnpm-lock.yaml`, ESLint, Prettier
+  and `tsconfig.json`, so the app's package manager and tooling do not matter (it also removes the template's
+  `.git` folder);
+- asks for the command that starts the app (`--app-start`, default `npm start`, run from the repository root) and
+  its URL (`--app-url`, default `http://localhost:3000`). They become the suite's `local` environment and its
+  `webServer`: Playwright starts the app before the tests and waits for the URL, locally and in CI;
+- writes the CI files to the repository root, running from the suite folder and only when it or the CI file
+  changes. A CI, Dependabot or Renovate file the repository already has is never overwritten: the wizard puts its
+  version in `e2e/ci-to-merge/` for you to merge by hand. GitHub files get names that do not clash with yours
+  (`e2e.yml`, `e2e-nightly.yml`, `e2e-tests.yml`, `actions/setup-e2e`);
+- drops what the app repository already owns: git hooks, commitlint, `LICENSE`, `SECURITY.md`, code owners, issue
+  and pull request templates. CodeQL and dependency review are left to the app repository too.
+
+Any folder name works (`e2e`, `tests/e2e`…). Run with `--layout app` in a standalone copy instead, and the wizard
+prepares an `e2e/` folder and the CI files for you to copy over. If the app uses a pnpm workspace that would
+include `e2e/`, exclude it (`'!e2e'` in its `pnpm-workspace.yaml`). In CI the app starts inside the Playwright
+image, which has Node.js and npm; anything else the app needs, install it in its start command, or test a deployed
+environment instead (`TEST_ENV`).
+
 <!-- </init:template> -->
 
 ## Requirements
@@ -72,6 +109,8 @@ Playwright recommends already wired up, so a team can start writing tests on day
 
 ## Quick start
 
+<!-- <init:standalone> -->
+
 ```bash
 pnpm install                       # also installs the git hooks
 pnpm exec playwright install       # downloads the browsers
@@ -80,8 +119,32 @@ pnpm test                          # every test, every browser
 pnpm test:ui                       # UI mode: watch, debug and pick tests
 ```
 
-Fill in `.env` with your test user. Values left empty fall back to the environment's `publicDefaults` (the demo
-site's published user), so the example tests run without any secrets.
+<!-- </init:standalone> -->
+<!-- <init:in-app> -->
+
+```bash
+cd e2e
+pnpm install
+pnpm exec playwright install       # downloads the browsers
+cp .env.example .env               # local secrets (git-ignored)
+pnpm test                          # every test, every browser
+pnpm test:ui                       # UI mode: watch, debug and pick tests
+```
+
+With `TEST_ENV=local` (the default without the example tests), Playwright starts the app first (`webServer` in
+`playwright.config.ts`: the start command runs from the repository root) and waits for its URL. An app you already
+started is reused.
+
+<!-- </init:in-app> -->
+
+Fill in `.env` with your test user.
+
+<!-- <init:examples> -->
+
+Values left empty fall back to the environment's `publicDefaults` (the demo site's published user), so the example
+tests run without any secrets.
+
+<!-- </init:examples> -->
 
 ## Project structure
 
@@ -202,6 +265,8 @@ timeline of every action with DOM snapshots, network and console. Tests that pas
 
 ## Code quality
 
+<!-- <init:standalone> -->
+
 | Check      | Command             | Runs in                       |
 | ---------- | ------------------- | ----------------------------- |
 | Prettier   | `pnpm format:check` | CI, pre-commit (staged files) |
@@ -209,10 +274,29 @@ timeline of every action with DOM snapshots, network and console. Tests that pas
 | TypeScript | `pnpm typecheck`    | CI, pre-push                  |
 | All three  | `pnpm verify`       | Run it before every push      |
 
+<!-- </init:standalone> -->
+<!-- <init:in-app> -->
+
+| Check      | Command             | Runs in                  |
+| ---------- | ------------------- | ------------------------ |
+| Prettier   | `pnpm format:check` | CI                       |
+| ESLint     | `pnpm lint`         | CI                       |
+| TypeScript | `pnpm typecheck`    | CI                       |
+| All three  | `pnpm verify`       | Run it before every push |
+
+Git hooks and commit conventions are the app repository's.
+
+<!-- </init:in-app> -->
+
 ESLint includes [eslint-plugin-playwright](https://github.com/playwright-community/eslint-plugin-playwright): it
 blocks `test.only`, fixed waits, raw CSS/XPath locators, missing `await`s, unknown tags and non-web-first
-assertions. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org) (checked by a git
-hook).
+assertions.
+
+<!-- <init:standalone> -->
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org) (checked by a git hook).
+
+<!-- </init:standalone> -->
 
 ## CI/CD
 
