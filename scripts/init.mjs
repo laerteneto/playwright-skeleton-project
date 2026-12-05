@@ -1115,7 +1115,8 @@ prompts.note(
     ...LAYOUT_NEXT_STEPS,
     `Point the suite at your app: ${configFile}, and the login request in ${prefix}tests/auth.setup.${answers.language}`,
     `Add secrets locally:         ${prefix ? 'cd e2e && ' : ''}cp .env.example .env`,
-    'Download the browsers:       pnpm exec playwright install',
+    // The npm launcher downloads the browsers itself, right after this wizard.
+    ...(process.env['CREATE_PLAYWRIGHT_SKELETON'] ? [] : ['Download the browsers:       pnpm exec playwright install']),
     'Run the tests:               pnpm test:ui',
     ...CI_NEXT_STEPS[answers.ci],
     ...(answers.visual ? ['Make the visual baselines of your app: pnpm test:visual, or in CI (README > Visual)'] : [])

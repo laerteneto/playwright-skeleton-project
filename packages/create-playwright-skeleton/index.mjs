@@ -149,7 +149,8 @@ console.log(`\nInstalling the template in ${shown}`)
 // Inside an app repository, the template's git hooks must not touch the app's git settings.
 run('pnpm', ['install'], folder, host ? { HUSKY: '0' } : {})
 
-run(process.execPath, ['scripts/init.mjs', ...args], folder)
+// Tells the wizard not to list the browser download among its next steps: this launcher does it below.
+run(process.execPath, ['scripts/init.mjs', ...args], folder, { CREATE_PLAYWRIGHT_SKELETON: '1' })
 
 // The --layout app copy outside a repository moves the suite into e2e/.
 const project = existsSync(path.join(folder, 'package.json')) ? folder : path.join(folder, 'e2e')
