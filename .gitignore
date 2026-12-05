@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Playwright output
+test-results/
+playwright-report/
+blob-report/
+.auth/
+
+# Local secrets (see .env.example)
+.env
+.env.*
+!.env.example
+
+# Editors and OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# CI caches (GitLab / Bitbucket)
+.cache/
