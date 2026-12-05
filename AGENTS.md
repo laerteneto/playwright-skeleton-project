@@ -51,7 +51,7 @@ Before you say a change is done: run `pnpm verify` and the specs you touched, an
   hard-coded. Local values go in `.env` (git-ignored); add new names to `SecretName` and `.env.example`.
 - **Independent tests:** each test sets up its own state; never rely on test order or data from another test.
   Use factories for unique data, `support/data/` for fixed data sets and `page.route()` to mock responses.
-- **Tags:** every `test.describe` gets a `tag` (`@smoke` = critical paths that run on every pull request).
+- **Tags:** every `test.describe` gets a `tag` (`@smoke` = critical paths that run on every pull request in CI).
   Allowed tags are listed in `eslint.config.mjs` (`TEST_TAGS`); add new tags there first.
 - **No `test.only`, and no `test.skip` without a condition** in committed code (ESLint blocks them).
 - TypeScript is strict: no `any`, no non-null assertions, no `@ts-ignore`. Fix the type instead.
@@ -87,6 +87,32 @@ This template ships two interchangeable structures, each with its own version of
 - Example: `support/actions/login.ts`.
 
 <!-- </init:functional> -->
+
+## CI pipeline contract
+
+Every CI file in this project implements the same contract. Follow it when changing the pipeline or porting it to
+another provider (Azure DevOps, Jenkins, CircleCI…). The existing pipeline file is the reference implementation.
+
+| Job             | When                               | Commands                                                                   |
+| --------------- | ---------------------------------- | -------------------------------------------------------------------------- |
+| Static analysis | Every pull request and `main` push | `pnpm install --frozen-lockfile`, then `pnpm verify`                       |
+| E2E             | After static analysis passes       | `pnpm exec playwright test --project chromium --shard <i>/<n>` per machine |
+| Report          | After E2E, even when it failed     | `pnpm exec playwright merge-reports --reporter html,junit <blob reports>`  |
+| Nightly         | Scheduled, weekdays                | Every test in every project (no `--project`), sharded                      |
+| Audit           | Scheduled, with the nightly run    | `pnpm audit --audit-level high`                                            |
+
+- **Runtime:** the `mcr.microsoft.com/playwright:v<version>-noble` image, where `<version>` is `@playwright/test`
+  in `package.json` (read it at run time so the two never drift), with `--ipc=host`. Node.js from `.nvmrc` and
+  pnpm from `packageManager` (the image has neither Node 24 nor Corepack). Browsers come with the image.
+- **Pull requests** run only `@smoke`: add `--grep @smoke`. `main` runs everything.
+- **Reports:** with `CI` set, each machine writes `blob-report/` and `test-results/junit.xml`. Merge the blob
+  reports of all machines into one HTML report (`playwright-report/`) and one JUnit file.
+- **Secrets:** `APP_USERNAME` / `APP_PASSWORD`. Optional settings: `TEST_ENV` (environment name), `BASE_URL`
+  (overrides the environment's URL).
+- **Caching:** the pnpm store (key: `pnpm-lock.yaml`). Outside the image, also `~/.cache/ms-playwright` (key: the
+  Playwright version) and run `pnpm exec playwright install --with-deps`.
+- **Results:** publish the JUnit file as test results; keep `playwright-report/` (it holds the traces) as an
+  artifact for 14 days. List flaky tests (status `flaky` in a merged `json` report) in the run summary.
 
 ## Playwright AI skills
 

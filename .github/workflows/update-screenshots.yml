@@ -1,0 +1,22 @@
+name: Update screenshots
+
+# Creates or updates the visual baselines (toHaveScreenshot) inside the Playwright Docker image, without Docker on
+# your machine. Run it on your branch (Actions > Update screenshots > Run workflow), download the "screenshots-1"
+# artifact, review the images, copy them into tests/ and commit them.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: Update
+    uses: ./.github/workflows/e2e.yml
+    secrets: inherit
+    with:
+      project: chromium
+      grep: '@visual'
+      shards: 1
+      update-snapshots: true
+      report-name: screenshots-report

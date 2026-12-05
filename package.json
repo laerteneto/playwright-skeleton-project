@@ -27,7 +27,7 @@
     "test": "playwright test",
     "test:smoke": "playwright test --grep @smoke",
     "test:ui": "playwright test --ui",
-    "test:visual": "docker run --rm --ipc=host -e CI=1 -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 -v \"$PWD\":/work -v /work/node_modules -w /work mcr.microsoft.com/playwright:v1.65.2-noble sh -c 'corepack enable && pnpm install --frozen-lockfile && pnpm exec playwright test --project chromium --grep @visual --update-snapshots'",
+    "test:visual": "node scripts/test-visual.mjs",
     "report": "playwright show-report",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

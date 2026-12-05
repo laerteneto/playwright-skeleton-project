@@ -1,5 +1,6 @@
 # Playwright E2E test suite
 
+[![CI](https://github.com/laerteneto/playwright-skeleton-project/actions/workflows/ci.yml/badge.svg)](https://github.com/laerteneto/playwright-skeleton-project/actions/workflows/ci.yml)
 [![Playwright](https://img.shields.io/badge/tested%20with-Playwright-2EAD33.svg)](https://playwright.dev/)
 [![pnpm](https://img.shields.io/badge/maintained%20with-pnpm-F69220.svg)](https://pnpm.io/)
 
@@ -16,6 +17,10 @@ Playwright recommends already wired up, so a team can start writing tests on day
 - **Environments** in one typed file, with a safety switch that refuses to run against protected environments
 - **Test tags** (`@smoke`, `@regression`…), checked by ESLint so a typo cannot hide a test
 - **Built-in reporting only**: HTML report with traces, JUnit for CI, blob reports merged across machines
+- **GitHub Actions**: static analysis, tests split across machines in the official Playwright Docker image, one
+  merged HTML report, JUnit results, flaky-test summary and a nightly run on every browser
+- **Dependency updates** with Dependabot, weekly and grouped; the Docker image follows the Playwright version
+- **Security**: CodeQL and dependency review
 - **Examples** of UI, API, network mocking, accessibility (axe-core) and visual comparison tests
 - **Quality gates**: Prettier, ESLint (type-aware, with the Playwright plugin), `tsc`, Husky + lint-staged,
   Conventional Commits
@@ -120,7 +125,9 @@ form. Point it at your application's login endpoint. Tests of the login form its
 `await expect(page).toHaveScreenshot()` compares the page with a committed baseline image. Fonts and rendering
 differ per operating system, so the baselines are only created and compared inside the official Playwright Docker
 image (the one CI uses); elsewhere these tests are skipped. Run `pnpm test:visual` (needs Docker) to create or
-update the baselines, review the images, and commit them.
+update the baselines, review the images, and commit them. No Docker? Run the **Update screenshots** workflow on
+your branch in GitHub Actions (Actions → Update screenshots → Run workflow), download the `screenshots-1` artifact,
+and copy the images into `tests/`.
 
 ## Reports
 
@@ -150,6 +157,51 @@ ESLint includes [eslint-plugin-playwright](https://github.com/playwright-communi
 blocks `test.only`, fixed waits, raw CSS/XPath locators, missing `await`s, unknown tags and non-web-first
 assertions. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org) (checked by a git
 hook).
+
+## CI/CD
+
+Every pipeline does the same: static analysis → tests split across machines → one merged report. Pull requests run
+the `@smoke` tests and `main` runs everything. A nightly run covers every browser project and audits the
+dependencies. To port it to another provider, see the CI contract in [AGENTS.md](AGENTS.md#ci-pipeline-contract).
+
+### GitHub Actions
+
+| Workflow                 | When                            | What it does                                                                  |
+| ------------------------ | ------------------------------- | ----------------------------------------------------------------------------- |
+| `ci.yml`                 | Pull requests, pushes to `main` | Static analysis, then the tests (`@smoke` on pull requests) on 2 machines     |
+| `nightly.yml`            | Weekdays at 03:00 UTC           | Every test in every browser project on 4 machines, and `pnpm audit`           |
+| `update-screenshots.yml` | Manually                        | Creates or updates the visual baselines inside the Playwright Docker image    |
+| `e2e.yml`                | Called by the three above       | Runs the tests in the Docker image, merges the reports, publishes the results |
+| `codeql.yml`             | Pull requests, `main`, weekly   | Security analysis of the test code and the workflows                          |
+| `dependency-review.yml`  | Pull requests                   | Blocks new dependencies with known high-severity vulnerabilities              |
+
+Setup:
+
+1. **Secrets** (Settings → Secrets and variables → Actions → Secrets): `APP_USERNAME` and `APP_PASSWORD` for your
+   test user. The example tests run without them.
+2. **Variables** (same page → Variables), optional: `TEST_ENV` (environment to test) and `BASE_URL` (overrides its
+   URL).
+3. Run a workflow by hand with Actions → CI → Run workflow, choosing the browser, tags and environment.
+4. To protect `main`, require the **Static analysis** and **E2E / Report** checks in a branch rule.
+
+Results of every run:
+
+- The job summary lists the test results and any **flaky** tests (passed only after a retry); failures are
+  annotated on the pull request.
+- The **playwright-report** artifact (kept 14 days) is the merged HTML report, with the trace of every retried
+  test. Download it and run `pnpm exec playwright show-report <folder>`.
+- More machines: raise `shards` in `ci.yml` or `nightly.yml`. The tests are balanced across them by Playwright.
+
+The tests run in the official `mcr.microsoft.com/playwright` image whose version is read from `@playwright/test`
+in `package.json`, so the browsers always match the package and need no download or cache. Node.js comes from
+`.nvmrc` and pnpm from `package.json`, as on your machine.
+
+### Dependency updates
+
+Dependabot opens grouped pull requests every Monday (at most 5 open): Playwright packages together, lint and
+format tools together, then other minor and patch updates, plus GitHub Actions. Updating `@playwright/test` also
+updates the CI Docker image. TypeScript 7 and new `@types/node` majors are held back (see the comments in
+`.github/dependabot.yml`).
 
 ## AI tooling
 
