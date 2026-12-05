@@ -65,6 +65,6 @@ jobs:
     secrets: inherit
     with:
       project: ${{ inputs.project || 'chromium' }}
-      grep: ${{ github.event_name == 'pull_request' && '@smoke' || inputs.grep }}
+      grep: ${{ github.event_name == 'pull_request' && '@smoke|@visual' || inputs.grep }}
       environment: ${{ inputs.environment }}
       shards: 2
