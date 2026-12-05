@@ -1,0 +1,58 @@
+{
+  "name": "playwright-skeleton-project",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Production-ready Playwright end-to-end testing skeleton: TypeScript, linting, CI, reporting and AI tooling.",
+  "keywords": [
+    "playwright",
+    "e2e",
+    "testing",
+    "test-automation",
+    "skeleton",
+    "template"
+  ],
+  "license": "ISC",
+  "author": "Laerte Neto",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/laerteneto/playwright-skeleton-project.git"
+  },
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=12.0.0"
+  },
+  "scripts": {
+    "prepare": "husky",
+    "test": "playwright test",
+    "test:smoke": "playwright test --grep @smoke",
+    "test:ui": "playwright test --ui",
+    "test:visual": "docker run --rm --ipc=host -e CI=1 -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 -v \"$PWD\":/work -v /work/node_modules -w /work mcr.microsoft.com/playwright:v1.65.2-noble sh -c 'corepack enable && pnpm install --frozen-lockfile && pnpm exec playwright test --project chromium --grep @visual --update-snapshots'",
+    "report": "playwright show-report",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint --max-warnings=0 .",
+    "lint:fix": "eslint --fix .",
+    "typecheck": "tsc --noEmit",
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck",
+    "ai:skills:update": "playwright init-skills --loop claude && playwright init-skills --loop agents"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "@eslint/js": "10.0.1",
+    "@faker-js/faker": "10.6.0",
+    "@playwright/test": "1.65.2",
+    "@types/node": "24.19.4",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.1.9",
+    "eslint-plugin-playwright": "2.12.2",
+    "globals": "17.15.0",
+    "husky": "9.1.7",
+    "lint-staged": "17.6.3",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0"
+  }
+}

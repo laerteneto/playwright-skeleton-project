@@ -1,0 +1,5 @@
+# pnpm settings (pnpm 11+ reads settings from this file, not from package.json).
+# https://pnpm.io/settings
+
+# Fail fast when the local Node.js version does not satisfy "engines".
+engineStrict: true

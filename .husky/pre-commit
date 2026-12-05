@@ -1,0 +1,2 @@
+# Formats and lints only the staged files, so commits stay fast.
+pnpm exec lint-staged
