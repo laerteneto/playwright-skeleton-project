@@ -1,0 +1,70 @@
+name: CI
+
+# Pull requests: static analysis, then the @smoke tests (fast feedback).
+# Pushes to main: static analysis, then every test. Manual runs let you pick the project, tags and environment.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      project:
+        description: Playwright project (see playwright.config.ts)
+        type: choice
+        options: [chromium, firefox, webkit]
+        default: chromium
+      grep:
+        description: Only run tests matching this (e.g. "@smoke" or "@api"). Empty runs everything.
+        type: string
+        default: ''
+      environment:
+        description: Target environment (see config/environments.ts). Empty uses the default.
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  static-analysis:
+    name: Static analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+
+      - name: Prettier
+        run: pnpm format:check
+
+      - name: ESLint
+        run: pnpm lint
+
+      - name: TypeScript
+        run: pnpm typecheck
+
+      - name: Lint GitHub Actions workflows
+        uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color
+
+      # <init:template>
+      - name: Validate the Dependabot file
+        run: pipx run check-jsonschema==0.40.0 --builtin-schema vendor.dependabot .github/dependabot.yml
+      # </init:template>
+
+  e2e:
+    name: E2E
+    needs: static-analysis
+    uses: ./.github/workflows/e2e.yml
+    secrets: inherit
+    with:
+      project: ${{ inputs.project || 'chromium' }}
+      grep: ${{ github.event_name == 'pull_request' && '@smoke' || inputs.grep }}
+      environment: ${{ inputs.environment }}
+      shards: 2

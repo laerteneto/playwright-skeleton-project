@@ -1,0 +1,176 @@
+name: E2E
+
+# Reusable workflow, called by ci.yml, nightly.yml and update-screenshots.yml.
+# Runs Playwright inside the official Docker image (same version as @playwright/test in package.json, so they can
+# never drift apart), split across machines with --shard. Each machine uploads a blob report; the report job merges
+# them into one HTML report and one JUnit file.
+on:
+  workflow_call:
+    inputs:
+      project:
+        description: Playwright project to run (see playwright.config.ts). Empty runs every project.
+        type: string
+        default: ''
+      grep:
+        description: Only run tests whose title or tags match this regular expression (e.g. @smoke).
+        type: string
+        default: ''
+      environment:
+        description: Target environment (see config/environments.ts). Empty uses TEST_ENV or the default.
+        type: string
+        default: ''
+      shards:
+        description: Number of machines to split the tests across.
+        type: number
+        default: 2
+      report-name:
+        description: Name of the HTML report artifact.
+        type: string
+        default: playwright-report
+      update-snapshots:
+        description: Create or update the visual baselines and upload them as an artifact.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  # Secrets of the application under test: Settings > Secrets and variables > Actions.
+  APP_USERNAME: ${{ secrets.APP_USERNAME }}
+  APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
+  TEST_ENV: ${{ inputs.environment || vars.TEST_ENV }}
+  BASE_URL: ${{ vars.BASE_URL }}
+
+jobs:
+  prepare:
+    name: Prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+      shards: ${{ steps.shards.outputs.shards }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: package.json
+          sparse-checkout-cone-mode: false
+
+      - name: Docker image matching the Playwright version
+        id: image
+        run: echo "image=mcr.microsoft.com/playwright:v$(jq -r '.devDependencies["@playwright/test"]' package.json)-noble" >> "$GITHUB_OUTPUT"
+
+      - name: Shard list
+        id: shards
+        env:
+          SHARDS: ${{ inputs.shards }}
+        run: echo "shards=$(jq -cn --argjson total "$SHARDS" '[range(1; $total + 1)]')" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Test ${{ matrix.shard }}/${{ inputs.shards }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: ${{ needs.prepare.outputs.image }}
+      options: --ipc=host
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.prepare.outputs.shards) }}
+    env:
+      # Firefox does not start when HOME belongs to another user than the one running it (root in the container).
+      HOME: /root
+      PROJECT: ${{ inputs.project }}
+      GREP: ${{ inputs.grep }}
+      SHARD: ${{ matrix.shard }}/${{ inputs.shards }}
+      UPDATE_SNAPSHOTS: ${{ inputs.update-snapshots }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+
+      - name: Run Playwright
+        shell: bash
+        run: |
+          args=(--shard "$SHARD")
+          [[ -n "$PROJECT" ]] && args+=(--project "$PROJECT")
+          [[ -n "$GREP" ]] && args+=(--grep "$GREP")
+          [[ "$UPDATE_SNAPSHOTS" == "true" ]] && args+=(--update-snapshots)
+          pnpm exec playwright test "${args[@]}"
+
+      - name: Upload blob report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: blob-report-${{ matrix.shard }}
+          path: blob-report
+          retention-days: 1
+
+      - name: Upload visual baselines
+        if: ${{ inputs.update-snapshots }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-${{ matrix.shard }}
+          path: tests/**/__screenshots__/
+          if-no-files-found: ignore
+
+  report:
+    name: Report
+    needs: test
+    # Also after failed tests, but not when they never ran.
+    if: ${{ !cancelled() && needs.test.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+
+      - name: Download blob reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: blob-report-*
+          path: blob-report
+          merge-multiple: true
+
+      - name: Merge into one HTML report and one JUnit file
+        env:
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: results/junit.xml
+          PLAYWRIGHT_JSON_OUTPUT_FILE: results/results.json
+        run: pnpm exec playwright merge-reports --reporter html,junit,json blob-report
+
+      - name: Upload HTML report (with traces)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.report-name }}
+          path: playwright-report
+          retention-days: 14
+
+      - name: Publish JUnit results
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
+        with:
+          report_paths: results/junit.xml
+          check_name: Playwright results
+          # Annotations + job summary only: works on pull requests from forks (no checks:write needed).
+          annotate_only: true
+          job_summary: true
+          detailed_summary: true
+
+      - name: List flaky tests
+        env:
+          REPORT_NAME: ${{ inputs.report-name }}
+        run: |
+          mapfile -t flaky < <(jq -r '.. | objects | select(has("specs")) | .specs[]
+            | select(any(.tests[]; .status == "flaky")) | "\(.file) › \(.title)"' results/results.json | sort -u)
+          if (( ${#flaky[@]} == 0 )); then
+            echo "No flaky tests in this run." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "### Flaky tests (passed only after a retry)"
+            printf -- '- %s\n' "${flaky[@]}"
+            echo
+            echo "Open the **$REPORT_NAME** artifact and the test's trace to see why."
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf '::warning::Flaky test: %s\n' "${flaky[@]}"

@@ -1,0 +1,34 @@
+name: Nightly regression
+
+# Every test in every browser project, plus a dependency audit.
+# Catches browser-specific regressions and new vulnerabilities without slowing down pull requests.
+on:
+  schedule:
+    - cron: '0 3 * * 1-5' # 03:00 UTC, Monday to Friday
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: E2E
+    uses: ./.github/workflows/e2e.yml
+    secrets: inherit
+    with:
+      # Empty: every project in playwright.config.ts (chromium, firefox, webkit…).
+      project: ''
+      shards: 4
+      report-name: nightly-report
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+
+      - name: Audit dependencies (high and critical)
+        run: pnpm audit --audit-level high
