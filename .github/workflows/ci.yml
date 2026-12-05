@@ -68,3 +68,77 @@ jobs:
       grep: ${{ github.event_name == 'pull_request' && '@smoke' || inputs.grep }}
       environment: ${{ inputs.environment }}
       shards: 2
+
+  # <init:template>
+  # Template repository only (removed by `pnpm run init`): every kind of project the wizard generates must pass
+  # static analysis, have valid workflows and no markers left, and (with the examples) pass the smoke tests.
+  template-variants:
+    name: Template (${{ matrix.name }})
+    needs: static-analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: TypeScript, page objects
+            flags: --language ts --structure pom
+            smoke: true
+          - name: TypeScript, functional helpers
+            flags: --language ts --structure functional
+            smoke: true
+          - name: JavaScript, page objects
+            flags: --language js --structure pom
+            smoke: true
+          - name: JavaScript, functional helpers
+            flags: --language js --structure functional
+            smoke: true
+          - name: every module
+            flags: --visual --mobile --company Acme --staging-url https://staging.acme.test
+            smoke: true
+          - name: nothing optional
+            flags: --no-examples --no-a11y --no-code-security --no-ai-skills --company Acme
+            smoke: false
+          - name: JavaScript, nothing optional
+            flags: --language js --no-examples --no-a11y --no-ai-skills
+            smoke: false
+    env:
+      FLAGS: ${{ matrix.flags }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup
+
+      # The project is generated in a copy, so the wizard cannot delete the actions this job is running.
+      - name: Copy the template
+        run: cp -a . "$RUNNER_TEMP/project"
+
+      - name: Generate the project
+        working-directory: ${{ runner.temp }}/project
+        run: |
+          # shellcheck disable=SC2086 # FLAGS holds several flags
+          node scripts/init.mjs --yes $FLAGS
+
+      - name: Static analysis
+        working-directory: ${{ runner.temp }}/project
+        run: pnpm verify
+
+      - name: Check that no init markers are left
+        working-directory: ${{ runner.temp }}/project
+        run: |
+          if grep -rn '<init:\|</init:' --exclude-dir=node_modules --exclude-dir=.git .; then
+            echo "::error::init markers left behind"
+            exit 1
+          fi
+
+      - name: Lint the generated workflows
+        working-directory: ${{ runner.temp }}/project
+        run: docker run --rm --volume "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.12 -color
+
+      - name: Smoke tests
+        if: ${{ matrix.smoke }}
+        working-directory: ${{ runner.temp }}/project
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright test --project chromium --grep @smoke
+  # </init:template>
