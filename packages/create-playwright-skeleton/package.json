@@ -1,6 +1,6 @@
 {
   "name": "create-playwright-skeleton",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Start a Playwright end-to-end test suite, standalone or inside your app repository: npm create playwright-skeleton",
   "keywords": [
     "playwright",
