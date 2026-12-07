@@ -32,3 +32,12 @@ Also works with `pnpm create playwright-skeleton` and `yarn create playwright-sk
 
 Each version of this package installs the template release with the same version number. The template's
 [README](https://github.com/laerteneto/playwright-skeleton-project#readme) explains every wizard question and option.
+
+## More tools by the same author
+
+- [cypress-locator-analyses](https://github.com/laerteneto/cypress-locator-analyses): grades Cypress selector fragility (A–F) and ranks the tests most likely to break
+- [playwright-locator-analyses](https://github.com/laerteneto/playwright-locator-analyses): grades Playwright locator fragility (A–F) and ranks the tests most likely to break
+- [create-cypress-skeleton](https://github.com/laerteneto/cypress-skeleton-project): start a production-ready Cypress suite with `npm create cypress-skeleton`
+- [cypress-retry-after-run](https://github.com/laerteneto/cypress-retry-after-run): re-run only the failed specs after the full run
+
+See everything at [github.com/laerteneto](https://github.com/laerteneto) and [npmjs.com/~laerteneto](https://www.npmjs.com/~laerteneto).
