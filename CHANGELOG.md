@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.2](https://github.com/laerteneto/playwright-skeleton-project/compare/playwright-skeleton-project-v1.1.1...playwright-skeleton-project-v1.1.2) (2026-12-07)
+
+
+### Miscellaneous Chores
+
+* release 1.1.2 ([2fbebff](https://github.com/laerteneto/playwright-skeleton-project/commit/2fbebff94403bc00d68089c0bee698206edd40b1))
+
 ## [1.1.1](https://github.com/laerteneto/playwright-skeleton-project/compare/playwright-skeleton-project-v1.1.0...playwright-skeleton-project-v1.1.1) (2026-12-05)
 
 
