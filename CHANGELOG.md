@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.3](https://github.com/laerteneto/playwright-skeleton-project/compare/playwright-skeleton-project-v1.1.2...playwright-skeleton-project-v1.1.3) (2027-01-01)
+
+
+### Bug Fixes
+
+* **deps:** override vulnerable js-yaml and minimatch versions ([#24](https://github.com/laerteneto/playwright-skeleton-project/issues/24)) ([fe8a6a7](https://github.com/laerteneto/playwright-skeleton-project/commit/fe8a6a770e0a81c4abde0a6caf2773e38e8e1604))
+
 ## [1.1.2](https://github.com/laerteneto/playwright-skeleton-project/compare/playwright-skeleton-project-v1.1.1...playwright-skeleton-project-v1.1.2) (2026-12-07)
 
 
