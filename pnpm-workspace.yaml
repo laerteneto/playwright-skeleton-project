@@ -3,3 +3,9 @@
 
 # Fail fast when the local Node.js version does not satisfy "engines".
 engineStrict: true
+
+# Security fixes for transitive dependencies. js-yaml comes from commitlint (GHSA-2xrw-5p2q-h55j), minimatch from
+# eslint and typescript-eslint. Remove once their parents ask for fixed versions.
+overrides:
+  js-yaml@>=4.0.0 <4.3.3: ^4.3.3
+  minimatch@>=11.0.0 <11.0.25: ^11.0.25
